@@ -18,6 +18,8 @@ Random Picker is a universal Chrome extension for choosing a random card or row 
 
 The extension can handle regular lists, numbered pages, infinite scrolling, and virtualized lists that render only a small part of their contents at a time.
 
+Supports IMDb, YouTube Watch Later, Kinopoisk, Shikimori, IGN Backlog, Goodreads, and many other services.
+
 > [!NOTE]
 > The extension is currently installed from source and is not yet available in the Chrome Web Store.
 
