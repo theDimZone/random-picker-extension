@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; color: #17191c; background: #f4f6f3; font: 16px Arial, sans-serif; }
+      header { height: 120px; padding: 24px; background: #17191c; color: white; }
+      main { width: 900px; margin: 24px auto; }
+      #virtual-list { position: relative; width: 100%; height: 48000px; }
+      #window { position: absolute; top: 0; left: 0; width: 100%; }
+      .row { display: grid; grid-template-columns: 70px 1fr 120px; width: 100%; height: 120px; align-items: center; border-bottom: 1px solid #cbd0cd; background: #f4f6f3; }
+      .row a { color: #3155d6; font-size: 20px; }
+      #result { position: fixed; top: 0; right: 0; z-index: 20; background: white; }
+    </style>
+  </head>
+  <body>
+    <header>Virtualized list fixture</header>
+    <main><div id="virtual-list"><div id="window"></div></div></main>
+    <pre id="result">pending</pre>
+    <script>
+      window.matchMedia = () => ({ matches: true });
+      const totalItems = 400;
+      const itemHeight = 120;
+      const windowSize = 11;
+      const list = document.querySelector("#virtual-list");
+      const itemWindow = document.querySelector("#window");
+
+      function renderWindow() {
+        const listTop = list.getBoundingClientRect().top + window.scrollY;
+        const firstVisible = Math.floor(Math.max(0, window.scrollY - listTop) / itemHeight);
+        const start = Math.max(0, Math.min(totalItems - windowSize, firstVisible - 2));
+        itemWindow.style.transform = `translateY(${start * itemHeight}px)`;
+        itemWindow.innerHTML = Array.from({ length: windowSize }, (_, offset) => {
+          const index = start + offset;
+          return `<div class="row" data-index="${index}">
+            <span>${index + 1}</span>
+            <a href="https://example.test/game/${index}">Game ${index}</a>
+            <span>Wishlist</span>
+          </div>`;
+        }).join("");
+      }
+
+      renderWindow();
+      window.addEventListener("scroll", renderWindow);
+      window.chrome = {
+        storage: { local: { get: async (defaults) => defaults, set: async () => {} } },
+        runtime: {
+          onMessage: { addListener: (listener) => { window.__rpeListener = listener; } },
+          sendMessage: async () => ({ ok: true })
+        }
+      };
+      try {
+        Object.defineProperty(window, "crypto", {
+          configurable: true,
+          value: { getRandomValues(values) { values[0] = 222; return values; } }
+        });
+      } catch {
+        window.crypto.getRandomValues = (values) => { values[0] = 222; return values; };
+      }
+    </script>
+    <script src="../../i18n.js"></script>
+    <script src="../../content.js"></script>
+    <script>
+      const send = (message) => new Promise((resolve) => window.__rpeListener(message, {}, resolve));
+      (async () => {
+        const analysis = await send({ type: "RPE_ANALYZE" });
+        await send({ type: "RPE_PICK", action: "highlight", skipPagination: true });
+        let selected = null;
+        for (let attempt = 0; attempt < 30 && !selected; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          selected = [...document.querySelectorAll(".row")].find((row) => row.style.outline);
+        }
+        const selectedIndex = Number(selected?.dataset.index);
+        const passed = analysis.virtual
+          && !analysis.infinite
+          && document.querySelectorAll(".row").length === windowSize
+          && selectedIndex === 222
+          && window.scrollY > 20000;
+        document.querySelector("#result").textContent = JSON.stringify({
+          analysis,
+          selectedIndex,
+          rendered: document.querySelectorAll(".row").length,
+          scrollY: window.scrollY
+        });
+        document.documentElement.dataset.testStatus = passed ? "passed" : "failed";
+      })();
+    </script>
+  </body>
+</html>

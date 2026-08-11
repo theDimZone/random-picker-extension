@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; color: #17191c; background: #f4f6f3; font: 16px Arial, sans-serif; }
+      main { width: 960px; margin: 36px auto; }
+      section { margin-bottom: 38px; }
+      .list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+      .card { min-height: 110px; padding: 14px; border: 1px solid #cbd0cd; background: white; }
+      .card a { display: block; padding-top: 55px; color: #3155d6; }
+      .pagination { display: flex; gap: 8px; justify-content: center; }
+      .pagination a { padding: 8px 10px; border: 1px solid #cbd0cd; }
+      #result { position: fixed; top: 0; right: 0; z-index: 20; background: white; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section id="recommendations">
+        <h2>Recommendations</h2>
+        <div class="list">
+          <article class="card"><a href="https://example.test/recommendation/1">Recommendation 1</a></article>
+          <article class="card"><a href="https://example.test/recommendation/2">Recommendation 2</a></article>
+          <article class="card"><a href="https://example.test/recommendation/3">Recommendation 3</a></article>
+          <article class="card"><a href="https://example.test/recommendation/4">Recommendation 4</a></article>
+          <article class="card"><a href="https://example.test/recommendation/5">Recommendation 5</a></article>
+          <article class="card"><a href="https://example.test/recommendation/6">Recommendation 6</a></article>
+        </div>
+      </section>
+      <section id="backlog">
+        <h2>Backlog</h2>
+        <div class="list">
+          <article class="card"><a href="https://example.test/backlog/1">Backlog 1</a></article>
+          <article class="card"><a href="https://example.test/backlog/2">Backlog 2</a></article>
+          <article class="card"><a href="https://example.test/backlog/3">Backlog 3</a></article>
+          <article class="card"><a href="https://example.test/backlog/4">Backlog 4</a></article>
+          <article class="card"><a href="https://example.test/backlog/5">Backlog 5</a></article>
+          <article class="card"><a href="https://example.test/backlog/6">Backlog 6</a></article>
+        </div>
+      </section>
+      <nav class="pagination" aria-label="Pages">
+        <a href="?page=1">1</a><a href="?page=2">2</a><a href="?page=3">3</a><a href="?page=4">4</a>
+      </nav>
+    </main>
+    <pre id="result">pending</pre>
+    <script>
+      const scope = `${location.origin}${location.pathname}`;
+      const stored = { pageSettings: { [scope]: { containerSelector: "#backlog", autoScrollEnabled: false } } };
+      window.chrome = {
+        storage: {
+          local: {
+            get: async (defaults) => ({ ...defaults, ...stored }),
+            set: async (patch) => Object.assign(stored, patch)
+          }
+        },
+        runtime: {
+          onMessage: { addListener: (listener) => { window.__rpeListener = listener; } },
+          sendMessage: async () => ({ ok: true })
+        }
+      };
+    </script>
+    <script src="../../i18n.js"></script>
+    <script src="../../content.js"></script>
+    <script>
+      const send = (message) => new Promise((resolve) => window.__rpeListener(message, {}, resolve));
+      (async () => {
+        const analysis = await send({ type: "RPE_ANALYZE" });
+        await send({ type: "RPE_PICK", action: "highlight", skipPagination: true });
+        let selected = null;
+        for (let attempt = 0; attempt < 20 && !selected; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 80));
+          selected = document.querySelector("#backlog .card[style*='outline']");
+        }
+        const recommendationSelected = document.querySelector("#recommendations .card[style*='outline']");
+        await send({ type: "RPE_RESET_SETTING", kind: "container" });
+        const resetSettings = stored.pageSettings[scope];
+        const passed = analysis.itemCount === 6
+          && analysis.pageCount === 4
+          && analysis.containerMethod === "custom"
+          && analysis.containerFound
+          && selected
+          && !recommendationSelected
+          && !resetSettings.containerSelector
+          && resetSettings.autoScrollEnabled === false;
+        document.querySelector("#result").textContent = JSON.stringify({
+          analysis,
+          selected: selected?.innerText || null,
+          recommendationSelected: Boolean(recommendationSelected),
+          resetOnlyContainer: !resetSettings.containerSelector && resetSettings.autoScrollEnabled === false
+        });
+        document.documentElement.dataset.testStatus = passed ? "passed" : "failed";
+      })();
+    </script>
+  </body>
+</html>

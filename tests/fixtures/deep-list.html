@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; font: 16px Arial; }
+      main { width: 960px; margin: 30px auto; }
+      ytd-playlist-video-renderer { display: block; min-height: 92px; margin: 8px 0; border: 1px solid #bbb; }
+      ytd-playlist-video-renderer a { display: block; min-height: 52px; padding: 20px; }
+      ytd-continuation-item-renderer { display: block; width: 200px; height: 30px; }
+      #result { position: fixed; top: 0; left: 0; background: white; }
+    </style>
+  </head>
+  <body>
+    <main id="items"></main>
+    <pre id="result">pending</pre>
+    <script>
+      document.querySelector("#items").innerHTML = Array.from({ length: 18 }, (_, index) => `
+        <ytd-playlist-video-renderer>
+          <div><div><div><div><div><div><h3>
+            <a href="https://example.test/video/${index + 1}">Видео ${index + 1}</a>
+          </h3></div></div></div></div></div></div>
+        </ytd-playlist-video-renderer>
+      `).join("") + "<ytd-continuation-item-renderer></ytd-continuation-item-renderer>";
+      window.chrome = {
+        storage: { local: { get: async (defaults) => defaults, set: async () => {} } },
+        runtime: {
+          onMessage: { addListener: (listener) => { window.__rpeListener = listener; } },
+          sendMessage: async () => ({ ok: true })
+        }
+      };
+    </script>
+    <script src="../../i18n.js"></script>
+    <script src="../../content.js"></script>
+    <script>
+      new Promise((resolve) => window.__rpeListener({ type: "RPE_ANALYZE" }, {}, resolve))
+        .then((analysis) => {
+          document.querySelector("#result").textContent = JSON.stringify(analysis);
+          document.documentElement.dataset.testStatus = analysis.itemCount === 18 && analysis.infinite ? "passed" : "failed";
+        });
+    </script>
+  </body>
+</html>

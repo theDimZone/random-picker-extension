@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; font: 16px Arial; }
+      main { width: 1000px; margin: 40px auto; }
+      .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+      .card { min-height: 180px; padding: 12px; border: 1px solid #aaa; }
+      .poster { display: block; height: 120px; background: #ccd5ff; }
+      .card a { display: block; margin-top: 10px; }
+      .pagination { display: flex; gap: 8px; justify-content: center; margin: 30px; }
+      .pagination a { padding: 8px; border: 1px solid #aaa; }
+      #result { position: fixed; top: 0; left: 0; background: white; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="grid">
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/1">Фильм 1</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/2">Фильм 2</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/3">Фильм 3</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/4">Фильм 4</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/5">Фильм 5</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/6">Фильм 6</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/7">Фильм 7</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/8">Фильм 8</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/9">Фильм 9</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/10">Фильм 10</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/11">Фильм 11</a></article>
+        <article class="card"><span class="poster"></span><a href="https://example.test/item/12">Фильм 12</a></article>
+      </div>
+      <nav class="pagination" aria-label="Страницы">
+        <a href="https://example.test/list?page=1">1</a><a href="https://example.test/list?page=2">2</a><a href="https://example.test/list?page=3">3</a><a href="https://example.test/list?page=8">8</a>
+      </nav>
+    </main>
+    <pre id="result">pending</pre>
+    <script>
+      window.chrome = {
+        storage: { local: { get: async (defaults) => defaults, set: async () => {} } },
+        runtime: {
+          onMessage: { addListener: (listener) => { window.__rpeListener = listener; } },
+          sendMessage: async () => ({ ok: true })
+        }
+      };
+    </script>
+    <script src="../../i18n.js"></script>
+    <script src="../../content.js"></script>
+    <script>
+      new Promise((resolve) => window.__rpeListener({ type: "RPE_ANALYZE" }, {}, resolve))
+        .then((analysis) => {
+          document.querySelector("#result").textContent = JSON.stringify(analysis);
+          document.documentElement.dataset.testStatus = analysis.itemCount === 12 && analysis.pageCount === 8 ? "passed" : "failed";
+        });
+    </script>
+  </body>
+</html>

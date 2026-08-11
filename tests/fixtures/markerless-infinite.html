@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; font: 16px Arial; }
+      main { width: 760px; margin: 20px auto; }
+      .card { height: 130px; margin-bottom: 10px; padding: 12px; border: 1px solid #aaa; }
+      .card a { display: block; height: 100%; }
+      #result { position: fixed; right: 0; top: 0; z-index: 10; background: white; }
+    </style>
+  </head>
+  <body>
+    <main id="list"></main>
+    <pre id="result">pending</pre>
+    <script>
+      window.matchMedia = () => ({ matches: true });
+      const fixtureStorage = {};
+      window.chrome = {
+        storage: {
+          local: {
+            get: async (defaults) => ({ ...defaults, ...fixtureStorage }),
+            set: async (values) => Object.assign(fixtureStorage, values)
+          }
+        },
+        runtime: {
+          onMessage: { addListener: (listener) => { window.__rpeListener = listener; } },
+          sendMessage: async () => ({ ok: true })
+        }
+      };
+
+      let itemCount = 0;
+      let batches = 0;
+      let loading = false;
+      function appendBatch() {
+        const list = document.querySelector("#list");
+        for (let index = 0; index < 10; index += 1) {
+          itemCount += 1;
+          const card = document.createElement("article");
+          card.className = "card";
+          card.innerHTML = `<a href="https://example.test/item/${itemCount}">Item ${itemCount}</a>`;
+          list.appendChild(card);
+        }
+      }
+      appendBatch();
+      function maybeLoadMore() {
+        const atBottom = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 30;
+        if (!atBottom || loading || batches >= 2) return;
+        loading = true;
+        setTimeout(() => {
+          batches += 1;
+          appendBatch();
+          loading = false;
+        }, 180);
+      }
+      window.addEventListener("scroll", maybeLoadMore);
+      const loadMonitor = setInterval(() => {
+        maybeLoadMore();
+        if (batches >= 2) clearInterval(loadMonitor);
+      }, 100);
+    </script>
+    <script src="../../i18n.js"></script>
+    <script src="../../content.js"></script>
+    <script>
+      const send = (message) => new Promise((resolve) => window.__rpeListener(message, {}, resolve));
+      (async () => {
+        const detected = await send({ type: "RPE_ANALYZE" });
+        await send({ type: "RPE_UPDATE_SETTINGS", settings: { autoScrollEnabled: false } });
+        const disabled = await send({ type: "RPE_ANALYZE" });
+        await send({ type: "RPE_UPDATE_SETTINGS", settings: { autoScrollEnabled: true } });
+        await send({ type: "RPE_PICK", action: "highlight", skipPagination: true });
+        const passed = detected.infinite
+          && detected.autoScrollEnabled
+          && !disabled.infinite
+          && !disabled.autoScrollEnabled
+          && document.querySelectorAll(".card").length === 30;
+        document.querySelector("#result").textContent = JSON.stringify({ detected, disabled, count: document.querySelectorAll(".card").length });
+        document.documentElement.dataset.testStatus = passed ? "passed" : "failed";
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Random picker</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="panel">
+      <header class="masthead">
+        <img class="brand-icon" src="icons/icon-128.png" alt="" />
+        <h1><span data-i18n="titleLine1">Random</span><br /><span data-i18n="titleLine2">picker</span></h1>
+        <label class="language-picker">
+          <span class="visually-hidden" data-i18n="languageLabel">Language</span>
+          <select id="language" aria-label="Language">
+            <option value="en">EN</option>
+            <option value="ru">RU</option>
+          </select>
+        </label>
+      </header>
+
+      <section class="scanner" aria-live="polite">
+        <div class="scanner-line">
+          <span class="scanner-pulse"></span>
+          <span id="scan-label" data-i18n="scanLoading">Scanning this page…</span>
+        </div>
+        <p id="scan-detail" data-i18n="scanSearching">Looking for repeated cards and rows</p>
+      </section>
+
+      <fieldset class="action-choice">
+        <legend data-i18n="actionLegend">After selection</legend>
+        <label>
+          <input type="radio" name="action" value="highlight" checked />
+          <span data-i18n="highlight">Highlight</span>
+        </label>
+        <label>
+          <input type="radio" name="action" value="open" />
+          <span data-i18n="open">Open</span>
+        </label>
+      </fieldset>
+
+      <button id="pick" class="pick-button" type="button">
+        <span data-i18n="pickRandom">Pick at random</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M18 4l3 3-3 3M3 7h3.4c5.2 0 5.2 10 10.4 10H21M18 14l3 3-3 3M3 17h3.4c1.8 0 3-1.2 4-2.7M13.6 9.7c.9-1.5 1.8-2.7 3.2-2.7H21" />
+        </svg>
+      </button>
+
+      <p id="message" class="message" hidden></p>
+
+      <details id="settings" class="settings">
+        <summary>
+          <span data-i18n="settingsTitle">Set up this page</span>
+          <span class="plus" aria-hidden="true"></span>
+        </summary>
+        <div class="settings-body">
+          <div class="settings-context">
+            <span data-i18n="currentPage">Current page</span>
+            <strong id="site-label" data-i18n="currentTab">current tab</strong>
+          </div>
+          <p data-i18n="settingsIntro">If automatic detection missed the list, choose its area or point out one example directly on the page.</p>
+          <div class="setting-row">
+            <div>
+              <strong data-i18n="listArea">List area</strong>
+              <small id="container-mode" data-i18n="wholePage">Whole page</small>
+            </div>
+            <div class="setting-actions">
+              <button type="button" data-selector-kind="container" data-i18n="selectOnPage">Select</button>
+              <button class="setting-reset" type="button" data-reset-kind="container" data-i18n="resetOneSetting" disabled>Reset</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong data-i18n="listItems">List items</strong>
+              <small id="item-mode" data-i18n="automaticallyDetected">Detected automatically</small>
+            </div>
+            <div class="setting-actions">
+              <button type="button" data-selector-kind="item" data-i18n="selectOnPage">Select</button>
+              <button class="setting-reset" type="button" data-reset-kind="item" data-i18n="resetOneSetting" disabled>Reset</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong data-i18n="pagination">List pages</strong>
+              <small id="pagination-mode" data-i18n="automaticallyDetected">Detected automatically</small>
+            </div>
+            <div class="setting-actions">
+              <button type="button" data-selector-kind="pagination" data-i18n="selectOnPage">Select</button>
+              <button class="setting-reset" type="button" data-reset-kind="pagination" data-i18n="resetOneSetting" disabled>Reset</button>
+            </div>
+          </div>
+          <div class="setting-row setting-row-toggle">
+            <div>
+              <strong id="pagination-enabled-label" data-i18n="paginationSetting">Pick across pages</strong>
+              <small data-i18n="paginationHint">Detect page controls and choose a random list page first</small>
+            </div>
+            <label class="toggle-control">
+              <input id="pagination-enabled" type="checkbox" aria-labelledby="pagination-enabled-label" checked />
+              <span class="toggle-visual" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="setting-row setting-row-toggle">
+            <div>
+              <strong id="auto-scroll-label" data-i18n="autoScrollSetting">Detect dynamic lists</strong>
+              <small data-i18n="autoScrollHint">Handle lists that load or recycle items while scrolling</small>
+            </div>
+            <label class="toggle-control">
+              <input id="auto-scroll" type="checkbox" aria-labelledby="auto-scroll-label" checked />
+              <span class="toggle-visual" aria-hidden="true"></span>
+            </label>
+          </div>
+          <button id="reset" class="reset" type="button" data-i18n="resetPageSettings">Reset page settings</button>
+        </div>
+      </details>
+
+      <footer>
+        <span data-i18n="shortcut">Alt + Shift + P — quick pick</span>
+        <a href="https://github.com/theDimZone/random-picker-extension" target="_blank" rel="noreferrer">GitHub</a>
+      </footer>
+    </main>
+    <script src="i18n.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

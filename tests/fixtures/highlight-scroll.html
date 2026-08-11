@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; font: 16px Arial; }
+      main { width: 800px; margin: 20px auto; }
+      .list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+      .card { height: 220px; padding: 12px; border: 1px solid #aaa; }
+      .card a { display: block; height: 100%; }
+      .spacer { height: 3000px; }
+      #result { position: fixed; right: 0; bottom: 0; z-index: 10; background: white; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="list">
+        <article class="card"><a href="https://example.test/1">Item 1</a></article>
+        <article class="card"><a href="https://example.test/2">Item 2</a></article>
+        <article class="card"><a href="https://example.test/3">Item 3</a></article>
+      </div>
+      <div class="spacer"></div>
+    </main>
+    <pre id="result">pending</pre>
+    <script>
+      window.matchMedia = () => ({ matches: true });
+      window.chrome = {
+        storage: { local: { get: async (defaults) => defaults, set: async () => {} } },
+        runtime: {
+          onMessage: { addListener: (listener) => { window.__rpeListener = listener; } },
+          sendMessage: async () => ({ ok: true })
+        }
+      };
+    </script>
+    <script src="../../i18n.js"></script>
+    <script src="../../content.js"></script>
+    <script>
+      new Promise((resolve) => window.__rpeListener({
+        type: "RPE_PICK",
+        action: "highlight",
+        skipPagination: true
+      }, {}, resolve)).then(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        // Headless virtual time does not always flush native scroll events.
+        window.dispatchEvent(new Event("scroll"));
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const root = document.querySelector("#rpe-extension-ui-host").shadowRoot;
+        const box = root.querySelector(".selection-box");
+        const passed = box.style.display === "none";
+        document.querySelector("#result").textContent = passed
+          ? "highlight hidden"
+          : `highlight remained · box:${box.style.display} · scroll:${window.scrollY}`;
+        document.documentElement.dataset.testStatus = passed ? "passed" : "failed";
+      });
+    </script>
+  </body>
+</html>
