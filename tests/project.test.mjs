@@ -129,6 +129,20 @@ test("page dropdowns such as IMDb's 1 of 7 control are detected", async () => {
   assert.match(fixture, /replacementHighlightRestored/);
 });
 
+test("image-only cards and overlay links are detected", async () => {
+  const content = await read("content.js");
+  const fixture = await read("tests/fixtures/image-only-list.html");
+  assert.match(content, /function associatedMedia\(anchor\)/);
+  assert.match(content, /anchor\.getAttribute\("data-original-title"\)/);
+  assert.match(content, /anchor\.textContent/);
+  assert.match(content, /overlapRatio\(anchorRect, media\.getBoundingClientRect\(\)\) >= 0\.55/);
+  assert.match(content, /mediaLabel\(media\)/);
+  assert.match(fixture, /class="poster film-poster"/);
+  assert.match(fixture, /class="frame" data-original-title=/);
+  assert.match(fixture, /<a href="\/film\/4\/" class="frame"><\/a>/);
+  assert.match(fixture, /analysis\.itemCount === 6/);
+});
+
 test("a selected list area limits item detection without limiting pagination", async () => {
   const content = await read("content.js");
   const popup = await read("popup.js");

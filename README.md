@@ -24,6 +24,7 @@ The extension can handle regular lists, numbered pages, infinite scrolling, and 
 ## Features
 
 - Automatically detects repeated cards, table rows, and list items.
+- Recognizes image-only cards and links placed over adjacent posters.
 - Highlights the selected item or opens its link.
 - Chooses a random numbered page before selecting an item, including page dropdowns such as “1 of 7”.
 - Scans lists that load more items while scrolling.

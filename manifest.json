@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Random picker",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "Picks a random card or row from a list on any web page.",
   "permissions": ["activeTab", "storage", "tabs"],
   "background": {

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; background: #f4f6f3; font: 16px Arial, sans-serif; }
+      main { width: 870px; margin: 48px auto; }
+      .grid { display: grid; grid-template-columns: repeat(6, 125px); gap: 20px; }
+      .poster { position: relative; width: 125px; height: 187px; }
+      .poster img { display: block; width: 125px; height: 187px; object-fit: cover; }
+      .frame { position: absolute; inset: 0; display: block; }
+      .frame-title { display: none; }
+      #result { position: fixed; top: 0; right: 0; z-index: 20; background: white; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="grid">
+        <div class="poster film-poster">
+          <img src="../../icons/icon-128.png" alt="Poster for Film 1" />
+          <a href="/film/1/" class="frame" data-original-title="Film 1"><span class="frame-title">Film 1</span></a>
+        </div>
+        <div class="poster film-poster">
+          <img src="../../icons/icon-128.png" alt="Poster for Film 2" />
+          <a href="/film/2/" class="frame" data-original-title="Film 2"><span class="frame-title">Film 2</span></a>
+        </div>
+        <div class="poster film-poster">
+          <img src="../../icons/icon-128.png" alt="Poster for Film 3" />
+          <a href="/film/3/" class="frame" data-original-title="Film 3"><span class="frame-title">Film 3</span></a>
+        </div>
+        <div class="poster film-poster">
+          <img src="../../icons/icon-128.png" alt="Poster for Film 4" />
+          <a href="/film/4/" class="frame"></a>
+        </div>
+        <div class="poster film-poster">
+          <img src="../../icons/icon-128.png" alt="Poster for Film 5" />
+          <a href="/film/5/" class="frame"></a>
+        </div>
+        <div class="poster film-poster">
+          <img src="../../icons/icon-128.png" alt="Poster for Film 6" />
+          <a href="/film/6/" class="frame"></a>
+        </div>
+      </div>
+    </main>
+    <pre id="result">pending</pre>
+    <script>
+      const scope = `${location.origin}${location.pathname}`;
+      const stored = {
+        pageSettings: {
+          [scope]: { autoScrollEnabled: false, paginationEnabled: false }
+        }
+      };
+      window.chrome = {
+        storage: {
+          local: {
+            get: async (defaults) => ({ ...defaults, ...stored }),
+            set: async (patch) => Object.assign(stored, patch)
+          }
+        },
+        runtime: {
+          onMessage: { addListener: (listener) => { window.__rpeListener = listener; } },
+          sendMessage: async () => ({ ok: true })
+        }
+      };
+    </script>
+    <script src="../../i18n.js"></script>
+    <script src="../../content.js"></script>
+    <script>
+      const send = (message) => new Promise((resolve) => window.__rpeListener(message, {}, resolve));
+      (async () => {
+        const analysis = await send({ type: "RPE_ANALYZE" });
+        await send({ type: "RPE_PICK", action: "highlight", skipPagination: true });
+        let selected = null;
+        for (let attempt = 0; attempt < 30 && !selected; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 80));
+          selected = document.querySelector(".film-poster[style*='outline']");
+        }
+        const selectedAlt = selected?.querySelector("img")?.alt || null;
+        document.querySelector("#result").textContent = JSON.stringify({ analysis, selectedAlt });
+        document.documentElement.dataset.testStatus = analysis.itemCount === 6 && selectedAlt
+          ? "passed"
+          : "failed";
+      })();
+    </script>
+  </body>
+</html>

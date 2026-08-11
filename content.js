@@ -74,13 +74,66 @@
     return rect.width >= 2 && rect.height >= 2;
   }
 
+  function mediaLabel(media) {
+    if (!(media instanceof Element)) return "";
+    const image = media.matches("img") ? media : media.querySelector("img");
+    return normalizeText(
+      image?.getAttribute("alt")
+      || media.getAttribute("aria-label")
+      || media.getAttribute("title")
+    );
+  }
+
+  function overlapRatio(firstRect, secondRect) {
+    const width = Math.max(0, Math.min(firstRect.right, secondRect.right) - Math.max(firstRect.left, secondRect.left));
+    const height = Math.max(0, Math.min(firstRect.bottom, secondRect.bottom) - Math.max(firstRect.top, secondRect.top));
+    const overlapArea = width * height;
+    const smallerArea = Math.min(firstRect.width * firstRect.height, secondRect.width * secondRect.height);
+    return smallerArea > 0 ? overlapArea / smallerArea : 0;
+  }
+
+  function associatedMedia(anchor) {
+    const embedded = anchor.querySelector("img, picture, video");
+    if (embedded) return embedded;
+
+    const parent = anchor.parentElement;
+    if (!parent) return null;
+    const anchorRect = anchor.getBoundingClientRect();
+
+    for (const sibling of parent.children) {
+      if (sibling === anchor || sibling.contains(anchor)) continue;
+      const media = sibling.matches("img, picture, video")
+        ? sibling
+        : sibling.querySelector("img, picture, video");
+      if (!media || !isVisible(media)) continue;
+      if (overlapRatio(anchorRect, media.getBoundingClientRect()) >= 0.55) return media;
+    }
+
+    return null;
+  }
+
+  function linkLabel(anchor, item = null) {
+    const directLabel = normalizeText(
+      anchor.getAttribute("aria-label")
+      || anchor.title
+      || anchor.innerText
+      || anchor.getAttribute("data-original-title")
+      || anchor.getAttribute("data-title")
+      || anchor.textContent
+    );
+    if (directLabel) return directLabel;
+
+    const media = associatedMedia(anchor)
+      || (item instanceof Element ? item.querySelector("img, picture, video") : null);
+    return mediaLabel(media);
+  }
+
   function isMeaningfulLink(anchor, allowIgnoredRegion = false) {
     if (!(anchor instanceof HTMLAnchorElement) || !anchor.href || !isVisible(anchor)) return false;
     if (!["http:", "https:"].includes(anchor.protocol)) return false;
     if (!allowIgnoredRegion && anchor.closest(IGNORED_ANCESTORS)) return false;
     if (anchor.getAttribute("href")?.startsWith("#")) return false;
-    const label = normalizeText(anchor.innerText || anchor.getAttribute("aria-label") || anchor.title);
-    return Boolean(label || anchor.querySelector("img, video, picture"));
+    return Boolean(linkLabel(anchor) || associatedMedia(anchor));
   }
 
   function elementSignature(element) {
@@ -108,8 +161,8 @@
       .filter((anchor) => isMeaningfulLink(anchor, allowIgnoredRegion))
       .map((anchor) => {
         const rect = anchor.getBoundingClientRect();
-        const text = normalizeText(anchor.innerText || anchor.getAttribute("aria-label") || anchor.title);
-        const media = anchor.querySelector("img, picture, video");
+        const text = linkLabel(anchor, item);
+        const media = associatedMedia(anchor);
         let score = Math.min(rect.width * rect.height, 120000) / 3000;
         if (media) score += 28;
         if (text.length >= 2 && text.length <= 180) score += 18;
@@ -124,9 +177,9 @@
 
   function itemTitle(item, anchor = primaryAnchor(item)) {
     if (!anchor) return "";
-    const preferred = normalizeText(anchor.getAttribute("aria-label") || anchor.title || anchor.innerText);
+    const preferred = linkLabel(anchor, item);
     if (preferred) return preferred.slice(0, 180);
-    return normalizeText(item.innerText).slice(0, 180);
+    return normalizeText(item.innerText || mediaLabel(item.querySelector("img, picture, video"))).slice(0, 180);
   }
 
   function configuredItemRoot(settings = {}) {
