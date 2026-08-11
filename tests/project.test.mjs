@@ -92,8 +92,11 @@ test("highlight uses a restrained brand-blue frame without a text label", async 
   assert.doesNotMatch(content, /\.selection-box\{[^}]*border/);
   assert.match(content, /\.selection-box::before\{[^}]*#3155d6/);
   assert.match(content, /\.selection-box::before\{[^}]*18px 3px no-repeat[^}]*3px 18px no-repeat/);
-  assert.match(content, /element\.style\.setProperty\("outline", "2px solid rgba\(49, 85, 214, \.9\)", "important"\)/);
-  assert.match(content, /element\.style\.removeProperty\("outline"\)/);
+  assert.match(content, /target\.style\.setProperty\("outline", "2px solid rgba\(49, 85, 214, \.9\)", "important"\)/);
+  assert.match(content, /target\.style\.removeProperty\("outline"\)/);
+  assert.match(content, /function findHighlightedItem\(href, settings = \{\}\)/);
+  assert.match(content, /const replacementObserver = new MutationObserver\(scheduleReposition\)/);
+  assert.match(content, /href: anchor\.href,[\s\S]*settings/);
   assert.doesNotMatch(content, /selection-tag/);
   assert.doesNotMatch(scrollFixture, /selection-tag/);
   assert.match(css, /html\[lang="en"\] \.scanner-line,[\s\S]*font-weight: 700;/);
@@ -105,6 +108,25 @@ test("multiple-page selection is enabled by default and can be disabled per page
   assert.match(content, /settings\.paginationEnabled === false/);
   assert.match(content, /paginationEnabled: settings\.paginationEnabled !== false/);
   assert.match(popup, /updateBooleanSetting\(paginationCheckbox, "paginationEnabled"\)/);
+});
+
+test("page dropdowns such as IMDb's 1 of 7 control are detected", async () => {
+  const content = await read("content.js");
+  const fixture = await read("tests/fixtures/select-pagination.html");
+  assert.match(content, /function selectPaginationPages\(selector\)/);
+  assert.match(content, /kind: "select"/);
+  assert.match(content, /page\.element\.dispatchEvent\(new Event\("change"/);
+  assert.match(content, /async function waitForStableItems\(settings, options = \{\}\)/);
+  assert.match(content, /stabilityTime = options\.stabilityTime \|\| 1400/);
+  assert.match(content, /function sameItemNodes\(first, second\)/);
+  assert.match(content, /performSelection\(action, language, \{ waitForItems: skipPagination \}\)/);
+  assert.doesNotMatch(content, /function waitForPageMutation/);
+  assert.match(fixture, /1 of 7/);
+  assert.match(fixture, /analysis\.pageCount === 7/);
+  assert.match(fixture, /selectedPage === 3/);
+  assert.match(fixture, /selectionCardCount === 6/);
+  assert.match(fixture, /resumedSelectionCardCount === 6/);
+  assert.match(fixture, /replacementHighlightRestored/);
 });
 
 test("a selected list area limits item detection without limiting pagination", async () => {
@@ -131,7 +153,7 @@ test("virtualized lists use their spacer bounds instead of the small DOM window"
   assert.match(content, /function virtualScrollMetrics\(virtualList\)/);
   assert.match(content, /async function pickVirtualItem\(settings, language, virtualList\)/);
   assert.match(content, /autoScroll\.reason === "virtual"/);
-  assert.match(content, /showHighlight\(item, \{ scroll: autoScroll\.reason !== "virtual" \}\)/);
+  assert.match(content, /showHighlight\(item, \{[\s\S]*scroll: autoScroll\.reason !== "virtual",[\s\S]*href: anchor\.href/);
   assert.match(popup, /result\.virtual/);
   assert.doesNotMatch(await read("i18n.js"), /\bDOM\b/);
   assert.match(fixture, /height: 48000px/);

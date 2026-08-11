@@ -408,6 +408,93 @@
     return value > 0 ? value : null;
   }
 
+  function pageCounter(text) {
+    const match = normalizeText(text).match(/\b(\d{1,4})\s*(?:of|из|von|sur|de|di|\/)\s*(\d{1,4})\b/i);
+    if (!match) return null;
+    const current = Number(match[1]);
+    const total = Number(match[2]);
+    if (current < 1 || total < 2 || current > total || total > MAX_AUTO_PAGES) return null;
+    return { current, total };
+  }
+
+  function paginationSelects(selector) {
+    let matches;
+    try {
+      matches = selector
+        ? [...document.querySelectorAll(selector)]
+        : [...document.querySelectorAll("select")];
+    } catch {
+      return [];
+    }
+
+    const selects = new Set();
+    for (const match of matches) {
+      if (match instanceof HTMLSelectElement) selects.add(match);
+      match.querySelectorAll?.("select").forEach((select) => selects.add(select));
+      if (match instanceof HTMLLabelElement && match.htmlFor) {
+        const select = document.getElementById(match.htmlFor);
+        if (select instanceof HTMLSelectElement) selects.add(select);
+      }
+    }
+    return [...selects].slice(0, 200);
+  }
+
+  function selectPaginationPages(selector) {
+    const candidates = [];
+    for (const select of paginationSelects(selector)) {
+      const labels = [...select.labels];
+      const representedVisibly = isVisible(select)
+        || labels.some(isVisible)
+        || isVisible(select.parentElement);
+      if (select.disabled || !representedVisibly) continue;
+
+      const entries = [...select.options]
+        .filter((option) => !option.disabled)
+        .map((option) => {
+          const text = normalizeText(option.textContent || option.label);
+          if (!/^\d{1,4}$/.test(text)) return null;
+          const label = Number(text);
+          return label > 0 ? { label, value: option.value } : null;
+        })
+        .filter(Boolean);
+      if (entries.length < 2 || entries.length > MAX_AUTO_PAGES) continue;
+
+      const orderedLabels = entries.map((entry) => entry.label);
+      const contiguous = orderedLabels.every((label, index) => label === index + 1);
+      if (!contiguous || new Set(orderedLabels).size !== entries.length) continue;
+
+      const labelText = labels.map((label) => normalizeText(label.innerText || label.textContent)).join(" ");
+      const counter = pageCounter(labelText);
+      const signature = normalizeText([
+        select.id,
+        select.name,
+        select.className,
+        select.getAttribute("aria-label"),
+        labelText,
+        select.parentElement?.getAttribute("aria-label")
+      ].join(" "));
+      const hasPaginationSignal = /pag|pager|pages?|страниц/i.test(signature);
+      if (!counter && !hasPaginationSignal) continue;
+      if (counter && counter.total !== entries.length) continue;
+
+      let score = entries.length;
+      if (counter) score += 60;
+      if (hasPaginationSignal) score += 35;
+      candidates.push({
+        score,
+        pages: entries.map((entry) => ({
+          label: entry.label,
+          value: entry.value,
+          kind: "select",
+          element: select
+        }))
+      });
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0]?.pages || [];
+  }
+
   function paginationControls(selector) {
     let controls;
     try {
@@ -530,6 +617,11 @@
   function detectPagination(settings = {}) {
     if (settings.paginationEnabled === false) {
       return { pages: [], method: "disabled" };
+    }
+
+    const selectPages = selectPaginationPages(settings.paginationSelector);
+    if (selectPages.length) {
+      return { pages: selectPages, method: settings.paginationSelector ? "custom" : "auto" };
     }
 
     const controls = findPaginationGroup(settings);
@@ -712,59 +804,127 @@
     return true;
   }
 
+  function findHighlightedItem(href, settings = {}) {
+    if (!href) return null;
+    const root = configuredItemRoot(settings);
+    if (!root) return null;
+    const matchingAnchors = [...root.querySelectorAll("a[href]")]
+      .filter((anchor) => anchor.href === href && isVisible(anchor));
+    if (!matchingAnchors.length) return null;
+    const model = detectItems(settings);
+    return model.items.find((item) => matchingAnchors.some((anchor) => item === anchor || item.contains(anchor)))
+      || matchingAnchors[0];
+  }
+
   function showHighlight(element, options = {}) {
     activeHighlightCleanup?.();
     clearUi();
-    if (options.scroll !== false) {
-      element.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
-    }
-
     const root = getOrCreateUi();
     const layer = root.querySelector("#layer");
     const box = document.createElement("div");
-    const previousOutline = {
-      value: element.style.getPropertyValue("outline"),
-      priority: element.style.getPropertyPriority("outline")
-    };
-    const previousOutlineOffset = {
-      value: element.style.getPropertyValue("outline-offset"),
-      priority: element.style.getPropertyPriority("outline-offset")
-    };
-    element.style.setProperty("outline", "2px solid rgba(49, 85, 214, .9)", "important");
-    element.style.setProperty("outline-offset", "3px", "important");
     box.className = "selection-box";
     layer.append(box);
 
+    const outlinedElements = new Map();
+    const recoveryDeadline = Date.now() + 4500;
+    const scrollBehavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    let targetElement = element;
+    let visibilityObserver;
+    let repositionScheduled = false;
+    let lastRecoveryScroll = 0;
+    let cleanedUp = false;
+
+    const applyOutline = (target) => {
+      if (!outlinedElements.has(target)) {
+        outlinedElements.set(target, {
+          outline: {
+            value: target.style.getPropertyValue("outline"),
+            priority: target.style.getPropertyPriority("outline")
+          },
+          offset: {
+            value: target.style.getPropertyValue("outline-offset"),
+            priority: target.style.getPropertyPriority("outline-offset")
+          }
+        });
+      }
+      target.style.setProperty("outline", "2px solid rgba(49, 85, 214, .9)", "important");
+      target.style.setProperty("outline-offset", "3px", "important");
+    };
+
+    const scrollToTarget = (behavior = "auto") => {
+      if (options.scroll === false) return;
+      targetElement.scrollIntoView({ behavior, block: "center" });
+      lastRecoveryScroll = Date.now();
+    };
+
+    const adoptReplacement = () => {
+      if (targetElement.isConnected) return true;
+      const replacement = findHighlightedItem(options.href, options.settings);
+      if (!replacement) return false;
+      visibilityObserver?.unobserve(targetElement);
+      targetElement = replacement;
+      applyOutline(targetElement);
+      visibilityObserver?.observe(targetElement);
+      scrollToTarget("auto");
+      return true;
+    };
+
     const reposition = () => {
-      if (!element.isConnected) {
-        activeHighlightCleanup?.();
+      repositionScheduled = false;
+      if (cleanedUp) return;
+      if (!adoptReplacement()) {
+        box.style.display = "none";
         return;
       }
-      const rect = element.getBoundingClientRect();
+      let rect = targetElement.getBoundingClientRect();
+      const outsideViewport = rect.bottom <= 0 || rect.top >= innerHeight;
+      if (outsideViewport
+        && options.scroll !== false
+        && Date.now() < recoveryDeadline
+        && Date.now() - lastRecoveryScroll > 300) {
+        scrollToTarget("auto");
+        rect = targetElement.getBoundingClientRect();
+      }
       positionOverlay(box, rect, 5);
     };
+
+    const scheduleReposition = () => {
+      if (repositionScheduled || cleanedUp) return;
+      repositionScheduled = true;
+      requestAnimationFrame(reposition);
+    };
+
+    applyOutline(targetElement);
+    scrollToTarget(scrollBehavior);
     setTimeout(reposition, 80);
-    addEventListener("scroll", reposition, true);
-    addEventListener("resize", reposition);
-    const visibilityObserver = new IntersectionObserver(reposition, {
+    addEventListener("scroll", scheduleReposition, true);
+    addEventListener("resize", scheduleReposition);
+    visibilityObserver = new IntersectionObserver(scheduleReposition, {
       root: null,
       threshold: [0, 0.01]
     });
-    visibilityObserver.observe(element);
+    visibilityObserver.observe(targetElement);
+    const replacementObserver = new MutationObserver(scheduleReposition);
+    replacementObserver.observe(document.body, { childList: true, subtree: true });
+
     activeHighlightCleanup = () => {
-      removeEventListener("scroll", reposition, true);
-      removeEventListener("resize", reposition);
+      cleanedUp = true;
+      removeEventListener("scroll", scheduleReposition, true);
+      removeEventListener("resize", scheduleReposition);
       visibilityObserver.disconnect();
+      replacementObserver.disconnect();
       box.remove();
-      if (previousOutline.value) {
-        element.style.setProperty("outline", previousOutline.value, previousOutline.priority);
-      } else {
-        element.style.removeProperty("outline");
-      }
-      if (previousOutlineOffset.value) {
-        element.style.setProperty("outline-offset", previousOutlineOffset.value, previousOutlineOffset.priority);
-      } else {
-        element.style.removeProperty("outline-offset");
+      for (const [target, previous] of outlinedElements) {
+        if (previous.outline.value) {
+          target.style.setProperty("outline", previous.outline.value, previous.outline.priority);
+        } else {
+          target.style.removeProperty("outline");
+        }
+        if (previous.offset.value) {
+          target.style.setProperty("outline-offset", previous.offset.value, previous.offset.priority);
+        } else {
+          target.style.removeProperty("outline-offset");
+        }
       }
     };
   }
@@ -992,9 +1152,83 @@
     return null;
   }
 
-  async function performSelection(action, language) {
+  function itemModelSignature(model) {
+    const hrefs = model.items
+      .map((item) => primaryAnchor(item, model.allowIgnoredRegion)?.href || "")
+      .filter(Boolean);
+    return `${model.items.length}:${hrefs.join("|")}`;
+  }
+
+  function sameItemNodes(first, second) {
+    return first.items.length === second.items.length
+      && first.items.every((item, index) => item === second.items[index]);
+  }
+
+  function listIsLoading(settings) {
+    if (document.readyState === "loading") return true;
+    const configuredRoot = configuredItemRoot(settings);
+    const root = configuredRoot && configuredRoot !== document
+      ? configuredRoot
+      : document.querySelector("main, [role='main']") || document;
+    const indicators = root.querySelectorAll([
+      "[aria-busy='true']",
+      "[role='progressbar']",
+      "[class*='skeleton' i]",
+      "[data-testid*='skeleton' i]",
+      "[data-testid*='loading' i]"
+    ].join(","));
+    return [...indicators].some(isVisible);
+  }
+
+  async function waitForStableItems(settings, options = {}) {
+    const timeout = options.timeout || 15000;
+    const stabilityTime = options.stabilityTime || 1400;
+    const previousSignature = options.previousSignature || "";
+    const requireChange = Boolean(options.requireChange && previousSignature);
+    const deadline = Date.now() + timeout;
+    let latestModel = detectItems(settings);
+    let latestSignature = itemModelSignature(latestModel);
+    let changed = !requireChange || (latestSignature && latestSignature !== previousSignature);
+    let stableSince = latestSignature && latestModel.items.length && !listIsLoading(settings)
+      ? Date.now()
+      : 0;
+
+    while (Date.now() < deadline) {
+      await delay(250);
+      const model = detectItems(settings);
+      const signature = itemModelSignature(model);
+      if (requireChange && signature && signature !== previousSignature) changed = true;
+
+      const ready = model.items.length > 0 && changed && !listIsLoading(settings);
+      if (!ready) {
+        stableSince = 0;
+      } else if (signature !== latestSignature || !sameItemNodes(model, latestModel)) {
+        stableSince = Date.now();
+      } else {
+        stableSince ||= Date.now();
+        if (Date.now() - stableSince >= stabilityTime) return model;
+      }
+
+      latestModel = model;
+      latestSignature = signature;
+    }
+
+    return latestModel;
+  }
+
+  async function performSelection(action, language, options = {}) {
     const settings = await getPageSettings();
-    const initialModel = detectItems(settings);
+    let loadingToast;
+    if (options.waitForItems) {
+      loadingToast = showToast(
+        uiText(language, "waitingForList"),
+        "",
+        { progress: true, language }
+      );
+    }
+    const initialModel = options.initialModel
+      || (options.waitForItems ? await waitForStableItems(settings) : detectItems(settings));
+    loadingToast?.remove();
     const pagination = detectPagination(settings);
     const virtualList = detectVirtualList(initialModel);
     const autoScroll = autoScrollDecision(settings, initialModel, pagination, virtualList);
@@ -1048,32 +1282,12 @@
       return { status: "opening", title };
     }
 
-    showHighlight(item, { scroll: autoScroll.reason !== "virtual" });
-    return { status: "highlighted", title };
-  }
-
-  async function waitForPageMutation(previousItems) {
-    return new Promise((resolve) => {
-      let settledTimer;
-      const timeout = setTimeout(finish, 5000);
-      const observer = new MutationObserver(() => {
-        clearTimeout(settledTimer);
-        settledTimer = setTimeout(finish, 700);
-      });
-
-      function finish() {
-        clearTimeout(timeout);
-        clearTimeout(settledTimer);
-        observer.disconnect();
-        resolve();
-      }
-
-      observer.observe(document.body, { childList: true, subtree: true });
-      setTimeout(() => {
-        const nextItems = document.querySelectorAll("a[href]").length;
-        if (nextItems !== previousItems) finish();
-      }, 1100);
+    showHighlight(item, {
+      scroll: autoScroll.reason !== "virtual",
+      href: anchor.href,
+      settings
     });
+    return { status: "highlighted", title };
   }
 
   async function pickRandom({ action = "highlight", skipPagination = false } = {}) {
@@ -1105,23 +1319,38 @@
             if (!response?.ok) throw new Error(response?.error || uiText(language, "openPageFailed"));
             return { status: "navigating", label: page.label };
           }
-        } else if (page.kind === "click" && page.element) {
+        } else if (["click", "select"].includes(page.kind) && page.element) {
+          if (page.kind === "select" && String(page.element.value) === String(page.value)) {
+            return performSelection(action, language);
+          }
           await chrome.runtime.sendMessage({ type: "RPE_PREPARE_CLICK_PICK", action });
           showToast(
             uiText(language, "pageSelected", { page: page.label }),
             uiText(language, "waitingForList"),
             { progress: true, language }
           );
-          const before = document.querySelectorAll("a[href]").length;
-          page.element.click();
-          await waitForPageMutation(before);
+          const previousModel = detectItems(settings);
+          const previousSignature = itemModelSignature(previousModel);
+          if (page.kind === "select") {
+            const valueSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+            if (valueSetter) valueSetter.call(page.element, page.value);
+            else page.element.value = page.value;
+            page.element.dispatchEvent(new Event("input", { bubbles: true }));
+            page.element.dispatchEvent(new Event("change", { bubbles: true }));
+          } else {
+            page.element.click();
+          }
+          const updatedModel = await waitForStableItems(settings, {
+            previousSignature,
+            requireChange: true
+          });
           await chrome.runtime.sendMessage({ type: "RPE_CANCEL_PENDING" });
-          return performSelection(action, language);
+          return performSelection(action, language, { initialModel: updatedModel });
         }
       }
     }
 
-    return performSelection(action, language);
+    return performSelection(action, language, { waitForItems: skipPagination });
   }
 
   function cssEscape(value) {

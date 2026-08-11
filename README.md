@@ -25,7 +25,7 @@ The extension can handle regular lists, numbered pages, infinite scrolling, and 
 
 - Automatically detects repeated cards, table rows, and list items.
 - Highlights the selected item or opens its link.
-- Chooses a random numbered page before selecting an item.
+- Chooses a random numbered page before selecting an item, including page dropdowns such as “1 of 7”.
 - Scans lists that load more items while scrolling.
 - Handles virtualized lists by jumping to a random position within the full list.
 - Lets you limit selection to one list area when a page contains several lists.

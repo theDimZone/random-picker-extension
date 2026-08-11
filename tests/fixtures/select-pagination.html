@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; color: #17191c; background: #f4f6f3; font: 16px Arial, sans-serif; }
+      main { width: 900px; margin: 36px auto; }
+      .list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+      .card { min-height: 120px; padding: 14px; border: 1px solid #cbd0cd; background: white; }
+      .card a { display: block; padding-top: 55px; color: #3155d6; }
+      .pagination { display: flex; justify-content: center; margin-top: 28px; }
+      .page-select { position: relative; display: inline-flex; width: 90px; height: 38px; align-items: center; justify-content: center; }
+      .page-select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+      #result { position: fixed; top: 0; right: 0; z-index: 20; background: white; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="list" class="list"></div>
+      <div class="pagination">
+        <span class="page-select">
+          <label id="page-label" for="listPagination">1 of 7</label>
+          <select id="listPagination">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+          </select>
+        </span>
+      </div>
+    </main>
+    <pre id="result">pending</pre>
+    <script>
+      const list = document.querySelector("#list");
+      const pageSelect = document.querySelector("#listPagination");
+      const pageLabel = document.querySelector("#page-label");
+
+      function render(page, count = 6) {
+        list.innerHTML = Array.from({ length: count }, (_, index) => {
+          const item = (page - 1) * 6 + index + 1;
+          return `<article class="card"><a href="https://example.test/item/${item}">Item ${item}</a></article>`;
+        }).join("");
+      }
+
+      render(1);
+      pageSelect.addEventListener("change", () => {
+        const page = Number(pageSelect.value);
+        pageLabel.textContent = `${page} of 7`;
+        history.replaceState({}, "", `?page=${page}`);
+        list.replaceChildren();
+        setTimeout(() => render(page, 3), 100);
+        setTimeout(() => render(page, 5), 950);
+        setTimeout(() => render(page, 6), 1800);
+      });
+
+      window.chrome = {
+        storage: { local: { get: async (defaults) => defaults, set: async () => {} } },
+        runtime: {
+          onMessage: { addListener: (listener) => { window.__rpeListener = listener; } },
+          sendMessage: async () => ({ ok: true })
+        }
+      };
+      try {
+        Object.defineProperty(window, "crypto", {
+          configurable: true,
+          value: { getRandomValues(values) { values[0] = 2; return values; } }
+        });
+      } catch {
+        window.crypto.getRandomValues = (values) => { values[0] = 2; return values; };
+      }
+    </script>
+    <script src="../../i18n.js"></script>
+    <script src="../../content.js"></script>
+    <script>
+      const send = (message) => new Promise((resolve) => window.__rpeListener(message, {}, resolve));
+      (async () => {
+        const analysis = await send({ type: "RPE_ANALYZE" });
+        await send({ type: "RPE_PICK", action: "highlight" });
+        let selected = null;
+        let selectionCardCount = 0;
+        for (let attempt = 0; attempt < 65 && !selected; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          selected = document.querySelector(".card[style*='outline']");
+          if (selected) selectionCardCount = document.querySelectorAll(".card").length;
+        }
+        const selectedPage = Number(pageSelect.value);
+
+        const selectedText = selected?.innerText;
+        render(selectedPage, 6);
+        let replacementSelection = null;
+        for (let attempt = 0; attempt < 20 && !replacementSelection; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          replacementSelection = document.querySelector(".card[style*='outline']");
+        }
+        const replacementHighlightRestored = replacementSelection?.innerText === selectedText;
+
+        list.replaceChildren();
+        setTimeout(() => render(4, 3), 100);
+        setTimeout(() => render(4, 5), 950);
+        setTimeout(() => render(4, 6), 1800);
+        await send({ type: "RPE_PICK", action: "highlight", skipPagination: true });
+        let resumedSelection = null;
+        let resumedSelectionCardCount = 0;
+        for (let attempt = 0; attempt < 65 && !resumedSelection; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          resumedSelection = document.querySelector(".card[style*='outline']");
+          if (resumedSelection) resumedSelectionCardCount = document.querySelectorAll(".card").length;
+        }
+
+        const resumedText = resumedSelection?.innerText;
+        render(4, 6);
+        let resumedReplacementSelection = null;
+        for (let attempt = 0; attempt < 20 && !resumedReplacementSelection; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          resumedReplacementSelection = document.querySelector(".card[style*='outline']");
+        }
+        const resumedReplacementHighlightRestored = resumedReplacementSelection?.innerText === resumedText;
+
+        const passed = analysis.itemCount === 6
+          && analysis.pageCount === 7
+          && selectedPage === 3
+          && selectionCardCount === 6
+          && Boolean(selected)
+          && replacementHighlightRestored
+          && resumedSelectionCardCount === 6
+          && Boolean(resumedSelection)
+          && resumedReplacementHighlightRestored;
+        document.querySelector("#result").textContent = JSON.stringify({
+          analysis,
+          selectedPage,
+          selectionCardCount,
+          selected: selected?.innerText || null,
+          replacementHighlightRestored,
+          resumedSelectionCardCount,
+          resumedSelection: resumedSelection?.innerText || null,
+          resumedReplacementHighlightRestored
+        });
+        document.documentElement.dataset.testStatus = passed ? "passed" : "failed";
+      })();
+    </script>
+  </body>
+</html>
